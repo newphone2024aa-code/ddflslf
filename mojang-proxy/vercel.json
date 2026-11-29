@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "https://nexia-figura.newphone2024aa.workers.dev/admin" },
+    { "source": "/admin", "destination": "https://nexia-figura.newphone2024aa.workers.dev/admin" },
+    { "source": "/admin/api/:path*", "destination": "https://nexia-figura.newphone2024aa.workers.dev/admin/api/:path*" }
+  ]
+}
