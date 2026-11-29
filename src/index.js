@@ -172,10 +172,28 @@ export class FiguraHub {
     if (!row) return text("Unknown or expired auth request", 401);
     this.sql.exec("DELETE FROM pending WHERE server_id = ?", serverId);
 
-    const res = await fetch(
-      `https://sessionserver.mojang.com/session/minecraft/hasJoined?username=${encodeURIComponent(row.username)}&serverId=${encodeURIComponent(serverId)}`
-    );
-    if (res.status !== 200) return text("Failed to verify Minecraft session", 401);
+    // Mojang sometimes answers slowly right after joinServer, or rate-limits shared
+    // Cloudflare IPs, so retry a few times and log what Mojang actually said.
+    const mojangUrl =
+      `https://sessionserver.mojang.com/session/minecraft/hasJoined?username=${encodeURIComponent(row.username)}` +
+      `&serverId=${encodeURIComponent(serverId)}`;
+    let res = null;
+    let lastStatus = 0;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        res = await fetch(mojangUrl, { headers: { "user-agent": "NexiaFiguraCloud/1.0 (+https://discord.gg/AJ8rfCVcCP)", accept: "application/json" } });
+        lastStatus = res.status;
+        if (res.status === 200) break;
+        const body = (await res.text()).slice(0, 200);
+        console.log(`hasJoined attempt ${attempt} for ${row.username}: HTTP ${res.status} ${body}`);
+      } catch (e) {
+        lastStatus = -1;
+        console.log(`hasJoined attempt ${attempt} for ${row.username}: ${e}`);
+      }
+      res = null;
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+    if (!res) return text(`Failed to verify Minecraft session (Mojang ${lastStatus})`, 401);
     const profile = await res.json();
     const uuid = dashUuid(profile.id);
     const name = profile.name;
