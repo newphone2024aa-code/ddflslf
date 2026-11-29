@@ -14,7 +14,7 @@ new_sqlite_classes = ["FiguraHub"]
 [vars]
 MAX_AVATAR_MB = "10"        # ขนาด avatar สูงสุดต่อคน (MB)
 MAX_COMPLEXITY = "5000"     # complexity สูงสุด (จำนวนหน้าโมเดล)
-MAX_BACKUPS = "3"           # เก็บ backup ล่าสุดกี่อันต่อคน
+MAX_BACKUPS = "1"           # เก็บ backup ล่าสุดกี่อันต่อคน
 ALLOWED_USERNAMES = ""      # จำกัดคนใช้ เช่น "Steve,Alex" (ว่าง = ทุกคน)
 # ข้อความในหน้า Figura (เครดิต + ลิงก์ Discord กดได้)
 MOTD = '[{"text":"Figura By Nexia Studio\n","color":"#A58BFF","bold":true},{"text":"discord.gg/AJ8rfCVcCP","color":"aqua","underlined":true,"clickEvent":{"action":"open_url","value":"https://discord.gg/AJ8rfCVcCP"}}]'
