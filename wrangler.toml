@@ -23,5 +23,7 @@ ALLOWED_USERNAMES = ""      # จำกัดคนใช้ เช่น "Steve
 # ข้อความในหน้า Figura (เครดิต + ลิงก์ Discord กดได้)
 MOTD = '[{"text":"Figura By Nexia Studio\n","color":"#A58BFF","bold":true},{"text":"discord.gg/AJ8rfCVcCP","color":"aqua","underlined":true,"clickEvent":{"action":"open_url","value":"https://discord.gg/AJ8rfCVcCP"}}]'
 MOD_VERSION = "0.1.6"
+# ตัวกลางเช็กตัวตนกับ Mojang (Mojang บล็อกคำขอที่มาจาก Cloudflare)
+MOJANG_PROXY = "https://ddflslf-mojang-proxy.vercel.app/api/hasJoined"
 
 # รหัสผ่านหน้า /admin ตั้งเป็น Secret ชื่อ ADMIN_PASSWORD ใน Cloudflare (ห้ามใส่ในไฟล์นี้)
