@@ -116,7 +116,8 @@ export class FiguraHub {
     if (url.pathname === "/ws") return this.upgrade(request);
     if (url.pathname.startsWith("/admin/api/")) return this.admin(request, url);
 
-    const path = url.pathname.replace(/^\/api\/?/, "");
+    // the mod builds URLs like "/api//auth/id" (double slash), so collapse repeated slashes first
+    const path = url.pathname.replace(/\/{2,}/g, "/").replace(/^\/api\/?/, "").replace(/\/$/, "");
     const method = request.method;
 
     try {
