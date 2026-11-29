@@ -51,7 +51,7 @@ const fmtDate = (t) => new Date(t).toLocaleString("th-TH");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 async function api(path, opts = {}) {
-  const r = await fetch("/admin/api/" + path, { ...opts, headers: { ...(opts.headers||{}), authorization: "Bearer " + PW } });
+  const r = await fetch("/admin/api/" + path, { ...opts, headers: { ...(opts.headers||{}), authorization: "Bearer " + encodeURIComponent(PW) } });
   if (!r.ok) throw new Error(await r.text());
   return r;
 }
