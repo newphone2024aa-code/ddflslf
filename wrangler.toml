@@ -2,6 +2,10 @@ name = "nexia-figura"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
+# เก็บ log ไว้ดูใน Cloudflare → Observability (ช่วยหาสาเหตุเวลามีปัญหา)
+[observability]
+enabled = true
+
 # ทุกอย่าง (บัญชี, avatar, backup, websocket) อยู่ใน Durable Object ตัวเดียว ใช้ SQLite ของ Cloudflare
 [[durable_objects.bindings]]
 name = "HUB"
