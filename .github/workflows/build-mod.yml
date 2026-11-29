@@ -11,23 +11,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Read settings
         id: cfg
         run: echo "ref=$(grep '^figura_ref' mod/nexia.properties | cut -d= -f2 | xargs)" >> "$GITHUB_OUTPUT"
 
       - name: Get official Figura source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: FiguraMC/Figura
           ref: ${{ steps.cfg.outputs.ref }}
           path: figura
 
-      - uses: actions/setup-java@v4
+      # Gradle/Loom needs Java 21 to run; Java 17 is kept for the 1.20.1 toolchain
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: |
+            17
+            21
 
       - name: Apply Nexia settings
         run: python3 mod/patch_source.py figura mod/nexia.properties
@@ -36,6 +39,7 @@ jobs:
         working-directory: figura
         run: |
           chmod +x gradlew
+          grep -n "server_ip\|COMPLEXITY = " common/src/main/java/org/figuramc/figura/config/Configs.java common/src/main/java/org/figuramc/figura/permissions/Permissions.java
           ./gradlew :forge:build --no-daemon --stacktrace
 
       - name: Collect jar
@@ -47,7 +51,7 @@ jobs:
           done
           ls -la out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: figura-nexia-forge-1.20.1
           path: out/*.jar
