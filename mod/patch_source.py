@@ -19,6 +19,8 @@ for line in pathlib.Path(sys.argv[2]).read_text(encoding="utf-8").splitlines():
 server = cfg["server"]
 complexity = int(cfg["max_complexity"])
 display = cfg.get("display_name", "Figura Nexia")
+credit = cfg.get("credit", "")
+discord = cfg.get("discord", "")
 common = root / "common/src/main/java/org/figuramc/figura"
 
 
@@ -48,6 +50,18 @@ patch(common / "permissions/Permissions.java",
 # 3) mod name shown in the mod list
 patch("forge/src/main/resources/META-INF/mods.toml",
       'displayName = "Figura"', f'displayName = "{display}"', required=False)
+
+# 3b) credit + Discord (original Figura authors stay listed)
+if credit:
+    patch("forge/src/main/resources/META-INF/mods.toml",
+          r"description\s*=\s*'''[ \t]*\n",
+          lambda m: m.group(0) + f"{credit} - {discord}\n\n", required=False, regex=True)
+if discord:
+    patch("forge/src/main/resources/META-INF/mods.toml",
+          'displayURL = "https://github.com/FiguraMC/Figura"', f'displayURL = "{discord}"', required=False)
+    # the "Discord" button in Figura's help screen opens the Nexia Discord
+    patch(common / "FiguraMod.java",
+          '"https://discord.figuramc.org/"', f'"{discord}"', required=False)
 
 # 4) clearer upload error (server also rejects complexity > limit with 413)
 lang = root / "common/src/main/resources/assets/figura/lang/en_us.json"
