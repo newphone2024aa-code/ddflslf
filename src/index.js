@@ -345,7 +345,8 @@ export class FiguraHub {
     const pw = this.env.ADMIN_PASSWORD || "";
     if (!pw) return text("Panel disabled: set the ADMIN_PASSWORD secret first", 503);
     const auth = request.headers.get("authorization") || "";
-    if (!safeEqual(auth, "Bearer " + pw)) return text("Wrong password", 401);
+    // the panel sends the password URI-encoded so Thai / non-ASCII passwords work in a header
+    if (!safeEqual(auth, "Bearer " + encodeURIComponent(pw))) return text("Wrong password", 401);
 
     const route = url.pathname.slice("/admin/api/".length);
     const method = request.method;
