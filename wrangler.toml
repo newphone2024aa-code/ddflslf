@@ -1,0 +1,22 @@
+name = "nexia-figura"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# ทุกอย่าง (บัญชี, avatar, backup, websocket) อยู่ใน Durable Object ตัวเดียว ใช้ SQLite ของ Cloudflare
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "FiguraHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["FiguraHub"]
+
+[vars]
+MAX_AVATAR_MB = "10"        # ขนาด avatar สูงสุดต่อคน (MB)
+MAX_COMPLEXITY = "5000"     # complexity สูงสุด (จำนวนหน้าโมเดล)
+MAX_BACKUPS = "3"           # เก็บ backup ล่าสุดกี่อันต่อคน
+ALLOWED_USERNAMES = ""      # จำกัดคนใช้ เช่น "Steve,Alex" (ว่าง = ทุกคน)
+MOTD = "Nexia Figura Cloud"
+MOD_VERSION = "0.1.6"
+
+# รหัสผ่านหน้า /admin ตั้งเป็น Secret ชื่อ ADMIN_PASSWORD ใน Cloudflare (ห้ามใส่ในไฟล์นี้)
