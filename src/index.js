@@ -88,6 +88,8 @@ export class FiguraHub {
     this.maxAvatarSize = Math.floor(parseFloat(env.MAX_AVATAR_MB || "10") * 1024 * 1024);
     this.maxComplexity = parseInt(env.MAX_COMPLEXITY || "5000", 10);
     this.maxBackups = Math.max(1, parseInt(env.MAX_BACKUPS || "3", 10));
+    this.bannedSize = Math.floor(parseFloat(env.BANNED_AVATAR_KB || "100") * 1024);
+    this.vipMaxSize = Math.floor(parseFloat(env.VIP_MAX_MB || "50") * 1024 * 1024);
     this.allowed = (env.ALLOWED_USERNAMES || "")
       .split(",")
       .map((s) => s.trim().toLowerCase())
@@ -104,6 +106,12 @@ export class FiguraHub {
       CREATE TABLE IF NOT EXISTS subs    (ws_id TEXT NOT NULL, uuid TEXT NOT NULL, PRIMARY KEY (ws_id, uuid));
       CREATE INDEX IF NOT EXISTS subs_uuid ON subs (uuid);
     `);
+
+    // player tiers: normal / banned (tiny avatars only) / vip (custom limits)
+    const cols = new Set(this.sql.exec("PRAGMA table_info(users)").toArray().map((c) => c.name));
+    if (!cols.has("tier")) this.sql.exec("ALTER TABLE users ADD COLUMN tier TEXT DEFAULT 'normal'");
+    if (!cols.has("vip_size")) this.sql.exec("ALTER TABLE users ADD COLUMN vip_size INTEGER");
+    if (!cols.has("vip_complexity")) this.sql.exec("ALTER TABLE users ADD COLUMN vip_complexity INTEGER");
 
     const live = new Set(this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment()?.id).filter(Boolean));
     for (const { ws_id } of this.sql.exec("SELECT DISTINCT ws_id FROM subs").toArray()) {
@@ -129,7 +137,7 @@ export class FiguraHub {
       if (!session) return text("Unauthorized", 401);
 
       if (path === "") return text("ok");
-      if (path === "limits") return json(this.limits());
+      if (path === "limits") return json(this.limits(session.uuid));
       if (path === "version") {
         const v = this.env.MOD_VERSION || "0.1.6";
         return json({ release: v, prerelease: v });
@@ -217,11 +225,30 @@ export class FiguraHub {
     return row;
   }
 
-  limits() {
+  // effective limits for one player, based on their tier
+  limitsFor(uuid) {
+    const u = this.sql.exec("SELECT tier, vip_size, vip_complexity FROM users WHERE uuid = ?", uuid).toArray()[0] || {};
+    if (u.tier === "banned") return { tier: "banned", size: this.bannedSize, complexity: this.maxComplexity };
+    if (u.tier === "vip") {
+      return {
+        tier: "vip",
+        size: Math.min(u.vip_size || this.maxAvatarSize, this.vipMaxSize),
+        complexity: u.vip_complexity || this.maxComplexity,
+      };
+    }
+    return { tier: "normal", size: this.maxAvatarSize, complexity: this.maxComplexity };
+  }
+
+  fits(avatar, lim) {
+    return avatar.size <= lim.size && avatar.complexity <= lim.complexity;
+  }
+
+  limits(uuid) {
+    const lim = this.limitsFor(uuid);
     return {
       rate: { pingSize: PING_MAX_SIZE, pingRate: PING_RATE, equip: 1, download: 50, upload: 1 },
       limits: {
-        maxAvatarSize: this.maxAvatarSize,
+        maxAvatarSize: lim.size,
         maxAvatars: 1,
         allowedBadges: { special: [0, 0, 0, 0, 0, 0], pride: [] },
       },
@@ -232,7 +259,7 @@ export class FiguraHub {
   current(uuid) {
     return this.sql
       .exec(
-        `SELECT u.equipped, u.updated, a.id, a.hash, a.size FROM users u
+        `SELECT u.equipped, u.updated, a.id, a.hash, a.size, a.complexity FROM users u
          LEFT JOIN avatars a ON a.id = u.current WHERE u.uuid = ?`,
         uuid
       )
@@ -257,12 +284,14 @@ export class FiguraHub {
   }
 
   async upload(request, session) {
+    const lim = this.limitsFor(session.uuid);
+    const tooBig = () => text(`Avatar too big (your limit is ${Math.round(lim.size / 1024)} KB)`, 413);
     const declared = parseInt(request.headers.get("content-length") || "0", 10);
-    if (declared > this.maxAvatarSize) return text("Avatar too big", 413);
+    if (declared > lim.size) return tooBig();
 
     const buf = await request.arrayBuffer();
     if (buf.byteLength === 0) return text("Empty avatar", 400);
-    if (buf.byteLength > this.maxAvatarSize) return text("Avatar too big", 413);
+    if (buf.byteLength > lim.size) return tooBig();
 
     let complexity;
     try {
@@ -271,8 +300,8 @@ export class FiguraHub {
       return text("Invalid avatar file", 400);
     }
     // 413 makes the client show its "too big" toast; the body explains why
-    if (complexity > this.maxComplexity) {
-      return text(`Avatar complexity ${complexity} is over the limit of ${this.maxComplexity}`, 413);
+    if (complexity > lim.complexity) {
+      return text(`Avatar complexity ${complexity} is over the limit of ${lim.complexity}`, 413);
     }
 
     const hash = await sha256Hex(buf);
@@ -338,7 +367,8 @@ export class FiguraHub {
 
   getUser(uuid) {
     const cur = this.current(uuid);
-    const equipped = cur && cur.id && cur.equipped ? [{ id: "avatar", owner: uuid, hash: cur.hash }] : [];
+    const ok = cur && cur.id && cur.equipped && this.fits(cur, this.limitsFor(uuid));
+    const equipped = ok ? [{ id: "avatar", owner: uuid, hash: cur.hash }] : [];
     return json({
       uuid,
       rank: "default",
@@ -352,7 +382,7 @@ export class FiguraHub {
 
   getAvatar(uuid) {
     const cur = this.current(uuid);
-    if (!cur || !cur.id) return text("Avatar not found", 404);
+    if (!cur || !cur.id || !this.fits(cur, this.limitsFor(uuid))) return text("Avatar not found", 404);
     return new Response(this.readAvatar(cur.id, cur.size), {
       status: 200,
       headers: { "content-type": "application/octet-stream" },
@@ -372,19 +402,29 @@ export class FiguraHub {
     try {
       if (route === "users" && method === "GET") {
         const users = this.sql
-          .exec("SELECT uuid, username, current, equipped, updated FROM users ORDER BY updated DESC")
+          .exec("SELECT uuid, username, current, equipped, updated, tier, vip_size, vip_complexity FROM users ORDER BY updated DESC")
           .toArray();
         const backups = this.sql
           .exec("SELECT id, uuid, hash, size, complexity, created FROM avatars ORDER BY created DESC")
           .toArray();
-        for (const u of users) u.backups = backups.filter((b) => b.uuid === u.uuid);
+        for (const u of users) {
+          u.tier = u.tier || "normal";
+          u.limits = this.limitsFor(u.uuid);
+          u.backups = backups.filter((b) => b.uuid === u.uuid).map((b) => ({ ...b, fits: this.fits(b, u.limits) }));
+        }
         return json({
           users,
-          limits: { maxAvatarSize: this.maxAvatarSize, maxComplexity: this.maxComplexity, maxBackups: this.maxBackups },
+          limits: {
+            maxAvatarSize: this.maxAvatarSize,
+            maxComplexity: this.maxComplexity,
+            maxBackups: this.maxBackups,
+            bannedSize: this.bannedSize,
+            vipMaxSize: this.vipMaxSize,
+          },
         });
       }
 
-      if (method === "POST" && (route === "equip" || route === "unequip" || route === "delete")) {
+      if (method === "POST" && (route === "equip" || route === "unequip" || route === "delete" || route === "tier")) {
         const body = await request.json();
         const uuid = String(body.uuid || "").toLowerCase();
         if (!UUID_RE.test(uuid)) return text("Bad uuid", 400);
@@ -395,10 +435,28 @@ export class FiguraHub {
           this.setEquip(uuid, null, false);
           return text("ok");
         }
+        if (route === "tier") {
+          const tier = String(body.tier || "");
+          if (!["normal", "banned", "vip"].includes(tier)) return text("Bad tier", 400);
+          let vipSize = null;
+          let vipComplexity = null;
+          if (tier === "vip") {
+            const mb = parseFloat(body.vipSizeMb);
+            const cx = parseInt(body.vipComplexity, 10);
+            if (!(mb > 0) || !(cx > 0)) return text("VIP size and complexity must be positive numbers", 400);
+            vipSize = Math.min(Math.floor(mb * 1024 * 1024), this.vipMaxSize);
+            vipComplexity = cx;
+          }
+          this.sql.exec("UPDATE users SET tier = ?, vip_size = ?, vip_complexity = ? WHERE uuid = ?", tier, vipSize, vipComplexity, uuid);
+          this.broadcastEvent(uuid); // players nearby reload: a banned player's big avatar disappears right away
+          return text("ok");
+        }
         const id = parseInt(body.id, 10);
         const backup = this.sql.exec("SELECT id FROM avatars WHERE id = ? AND uuid = ?", id, uuid).toArray()[0];
         if (!backup) return text("Unknown backup", 404);
         if (route === "equip") {
+          const a = this.sql.exec("SELECT size, complexity FROM avatars WHERE id = ?", id).toArray()[0];
+          if (!this.fits(a, this.limitsFor(uuid))) return text("This backup is over this player's limit", 409);
           this.setEquip(uuid, id, true);
         } else {
           const wasCurrent = user.current === id;
