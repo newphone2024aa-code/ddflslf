@@ -174,9 +174,9 @@ export class FiguraHub {
 
     // Mojang sometimes answers slowly right after joinServer, or rate-limits shared
     // Cloudflare IPs, so retry a few times and log what Mojang actually said.
-    const mojangUrl =
-      `https://sessionserver.mojang.com/session/minecraft/hasJoined?username=${encodeURIComponent(row.username)}` +
-      `&serverId=${encodeURIComponent(serverId)}`;
+    // MOJANG_PROXY (optional): a relay outside Cloudflare, because Mojang blocks Workers
+    const base = this.env.MOJANG_PROXY || "https://sessionserver.mojang.com/session/minecraft/hasJoined";
+    const mojangUrl = `${base}?username=${encodeURIComponent(row.username)}&serverId=${encodeURIComponent(serverId)}`;
     let res = null;
     let lastStatus = 0;
     for (let attempt = 1; attempt <= 4; attempt++) {
