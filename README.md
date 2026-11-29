@@ -12,6 +12,7 @@
 - avatar ไม่เกิน **10 MB** ต่อคน
 - complexity ไม่เกิน **5000** (นับหน้าของ cube + mesh) เกินแล้วอัปโหลดไม่ผ่าน
 - เก็บ backup ไว้ 3 อันล่าสุดต่อคน
+- ข้อความเครดิตในหน้า Figura ตั้งได้ที่ `MOTD` ใน `wrangler.toml`
 
 ## หน้าเว็บ backup (`/admin`)
 - เห็นผู้เล่นทุกคนกับ backup ของแต่ละคน (ขนาด, complexity, วันที่)
@@ -25,6 +26,7 @@
 1. Server IP ชี้ไปที่ Nexia
 2. Complexity สูงสุด 5000
 3. ชื่อมอดเป็น Figura Nexia
+4. เครดิต "Figura By Nexia Studio" และปุ่ม Discord ในหน้า Figura ชี้ไปที่ Discord ของ Nexia
 
 จะเปลี่ยนค่าให้แก้ `mod/nexia.properties` แล้ว push ระบบจะ build ใหม่ให้เอง
 ไฟล์ jar อยู่ในแท็บ **Actions** → งานล่าสุด → Artifacts
