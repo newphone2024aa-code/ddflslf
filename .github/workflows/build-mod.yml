@@ -1,0 +1,53 @@
+name: Build Figura Nexia mod
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mod/**"
+      - ".github/workflows/build-mod.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read settings
+        id: cfg
+        run: echo "ref=$(grep '^figura_ref' mod/nexia.properties | cut -d= -f2 | xargs)" >> "$GITHUB_OUTPUT"
+
+      - name: Get official Figura source
+        uses: actions/checkout@v4
+        with:
+          repository: FiguraMC/Figura
+          ref: ${{ steps.cfg.outputs.ref }}
+          path: figura
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Apply Nexia settings
+        run: python3 mod/patch_source.py figura mod/nexia.properties
+
+      - name: Build Forge jar
+        working-directory: figura
+        run: |
+          chmod +x gradlew
+          ./gradlew :forge:build --no-daemon --stacktrace
+
+      - name: Collect jar
+        run: |
+          mkdir out
+          for f in figura/forge/build/libs/*.jar; do
+            case "$f" in *-sources.jar|*-dev*.jar|*-shadow.jar) continue;; esac
+            cp "$f" "out/$(basename "$f" | sed 's/^figura-/figura-nexia-/')"
+          done
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: figura-nexia-forge-1.20.1
+          path: out/*.jar
